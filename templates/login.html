@@ -1,0 +1,42 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 - 智慧停车管理系统</title>
+<link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login-body">
+<div class="login-card">
+  <h3 class="text-center mb-3">智慧停车管理系统</h3>
+  {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+  <form method="post" action="/login/">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label class="form-label">用户名</label>
+      <input type="text" name="username" class="form-control" value="{{ username }}" required autofocus>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">密码</label>
+      <input type="password" name="password" class="form-control" required>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">验证码</label>
+      <div class="d-flex gap-2">
+        <input type="text" name="captcha" class="form-control" maxlength="6" required style="max-width:140px">
+        <img id="captcha-img" src="/captcha/" title="点击刷新" style="cursor:pointer;height:38px;border-radius:4px">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">登录</button>
+  </form>
+  <p class="text-muted small mt-3 mb-0 text-center">默认管理员 admin / admin123456</p>
+</div>
+<script>
+document.getElementById('captcha-img').addEventListener('click', function () {
+  this.src = '/captcha/?t=' + Date.now();
+});
+</script>
+</body>
+</html>

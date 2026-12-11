@@ -1,0 +1,9 @@
+body { background: #f5f7fa; }
+.login-body { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#1e88e5,#0d47a1); }
+.login-card { width: 360px; background: #fff; padding: 28px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.camera-box { background: #111; border-radius: 8px; overflow: hidden; }
+.camera-box video { width: 100%; display: block; transform: scaleX(-1); }
+.kpi-card { border: none; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.kpi-card .num { font-size: 28px; font-weight: 700; }
+.camera-mirror { transform: scaleX(-1); }
+.field-error { color: #dc3545; font-size: 12px; margin-top: 2px; }

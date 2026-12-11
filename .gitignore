@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Django
+db.sqlite3
+*.log
+media/
+staticfiles/
+
+# 环境与密钥
+.env
+.env.*
+
+# IDE / 工具
+.idea/
+.vscode/
+.trae/
+.screenshots/
+
+# 系统文件
+Thumbs.db
+.DS_Store

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}月卡管理{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <div class="row g-2 mb-3">
+      <div class="col-md-4"><input class="form-control form-control-sm" data-filter="q" placeholder="搜索车牌"></div>
+      <div class="col-md-8">
+        <button class="btn btn-sm btn-primary" onclick="load(1)">查询</button>
+        <button class="btn btn-sm btn-success" onclick="openModal()">+ 新增月卡</button>
+        <button class="btn btn-sm btn-outline-info" onclick="document.getElementById('importFile').click()">Excel 批量导入</button>
+        <input type="file" id="importFile" accept=".xlsx,.xls" class="d-none">
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover">
+        <thead><tr><th>车牌</th><th>车主</th><th>生效</th><th>到期</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="pager"></div>
+    <p class="text-muted small mt-2">导入模板表头：车牌号、生效日期(YYYY-MM-DD)、到期日期、金额。已存在有效月卡的车牌将跳过。</p>
+  </div>
+</div>
+<div class="modal fade" id="editModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form id="editForm">
+  <div class="modal-header"><h5 class="modal-title" id="modalTitle">新增月卡</h5></div>
+  <div class="modal-body">
+    <input type="hidden" name="id" id="m-id">
+    <div class="mb-2"><label class="form-label">车辆</label><select name="vehicle" id="m-vehicle" class="form-select" required></select></div>
+    <div class="mb-2"><label class="form-label">生效日期</label><input type="date" name="start_date" id="m-start" class="form-control" required></div>
+    <div class="mb-2"><label class="form-label">到期日期</label><input type="date" name="end_date" id="m-end" class="form-control" required></div>
+    <div class="mb-2"><label class="form-label">金额</label><input type="number" step="0.01" name="amount" id="m-amount" class="form-control" value="0"></div>
+    <div class="mb-2"><label class="form-label">状态</label>
+      <select name="status" class="form-select"><option value="active">有效</option><option value="expired">已过期</option></select></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+    <button type="submit" class="btn btn-primary">保存</button></div>
+</form></div></div></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let editModal, vehicles = [];
+async function loadVehicles() {
+  const d = await getJSON('/api/vehicles/?page_size=1000');
+  vehicles = d.items;
+  const sel = document.getElementById('m-vehicle');
+  sel.innerHTML = vehicles.map(v => `<option value="${v.id}">${v.plate}（${v.owner}）</option>`).join('');
+}
+async function load(page) {
+  try {
+    const d = await getJSON('/api/monthly/' + queryString({ page }));
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = d.items.map(c => `<tr><td>${c.plate}</td><td>${c.owner}</td>
+      <td>${c.start_date}</td><td>${c.end_date}</td><td>${c.amount}</td><td>${c.status_text}</td>
+      <td><button class="btn btn-sm btn-outline-primary" onclick='editItem(${JSON.stringify(c)})'>编辑</button>
+      <button class="btn btn-sm btn-outline-danger" onclick="delItem(${c.id},'${c.plate}')">删除</button></td></tr>`).join('')
+      || '<tr><td colspan="7" class="text-center text-muted">无数据</td></tr>';
+    renderPagination(document.getElementById('pager'), d.pagination, load);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+function openModal(c) {
+  if (!editModal) editModal = new bootstrap.Modal(document.getElementById('editModal'));
+  document.getElementById('editForm').reset();
+  document.querySelectorAll('.field-error').forEach(e => e.remove());
+  document.getElementById('modalTitle').textContent = c ? '编辑月卡' : '新增月卡';
+  document.getElementById('m-id').value = c ? c.id : '';
+  if (c) {
+    const v = vehicles.find(x => x.plate === c.plate);
+    document.getElementById('m-vehicle').value = v ? v.id : '';
+    document.getElementById('m-start').value = c.start_date;
+    document.getElementById('m-end').value = c.end_date;
+    document.getElementById('m-amount').value = c.amount;
+  }
+  editModal.show();
+}
+function editItem(c) { openModal(c); }
+function delItem(id, plate) {
+  if (!confirm(`确认删除 ${plate} 的月卡？`)) return;
+  apiFetch(`/api/monthly/${id}/`, { method: 'DELETE' }).then(() => { showToast('已删除'); load(1); }).catch(e => showToast(e.message, 'error'));
+}
+document.getElementById('editForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('m-id').value;
+  const url = id ? `/api/monthly/${id}/` : '/api/monthly/create/';
+  try { await postForm(url, new FormData(e.target)); editModal.hide(); showToast('保存成功'); load(1); }
+  catch (err) { showToast(err.message, 'error'); showFieldErrors(e.target, err.errors); }
+});
+document.getElementById('importFile').addEventListener('change', async e => {
+  const fd = new FormData(); fd.append('file', e.target.files[0]);
+  try {
+    const d = await postForm('/api/monthly/import/', fd);
+    showToast(`导入完成：成功${d.success}，跳过${d.skipped}，错误${d.errors.length}`);
+    if (d.errors.length) alert(d.errors.join('\n'));
+    load(1);
+  } catch (err) { showToast(err.message, 'error'); }
+  e.target.value = '';
+});
+loadVehicles(); load(1);
+</script>
+{% endblock %}

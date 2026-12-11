@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}操作日志{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover">
+      <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>明细</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div id="pager"></div>
+</div></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function load(page) {
+  const d = await getJSON('/api/logs/' + queryString({ page }));
+  document.getElementById('tbody').innerHTML = d.items.map(l =>
+    `<tr><td>${l.created_at}</td><td>${l.operator}</td><td>${l.action}</td><td>${l.target}</td><td>${l.detail}</td></tr>`
+  ).join('') || '<tr><td colspan="5" class="text-center text-muted">无数据</td></tr>';
+  renderPagination(document.getElementById('pager'), d.pagination, load);
+}
+load(1);
+</script>
+{% endblock %}

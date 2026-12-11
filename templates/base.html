@@ -1,0 +1,54 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}智慧停车管理系统{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+  <div class="container-fluid">
+    <a class="navbar-brand fw-bold" href="/dashboard/">智慧停车管理系统</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        {% with a=active %}
+        <li class="nav-item"><a class="nav-link {% if a == 'entry' %}active{% endif %}" href="/entry/">车辆入场</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'exit' %}active{% endif %}" href="/exit/">车辆出场</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'records' %}active{% endif %}" href="/records/">停车记录</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'vehicles' %}active{% endif %}" href="/vehicles/">车辆档案</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'monthly' %}active{% endif %}" href="/monthly/">月卡管理</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'anomalies' %}active{% endif %}" href="/anomalies/">异常台账</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'logs' %}active{% endif %}" href="/logs/">操作日志</a></li>
+        <li class="nav-item"><a class="nav-link {% if a == 'dashboard' %}active{% endif %}" href="/dashboard/">统计看板</a></li>
+        {% endwith %}
+      </ul>
+      <ul class="navbar-nav">
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#">
+            {{ request.user.username }}（{{ current_role }}）
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><span class="dropdown-item-text">角色：{{ current_role }}</span></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="/logout/">退出登录</a></li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<div class="container-fluid py-3">
+  {% block content %}{% endblock %}
+</div>
+<script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'vendor/echarts.min.js' %}"></script>
+<script src="{% static 'js/common.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

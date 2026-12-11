@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}车辆档案{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <div class="row g-2 mb-3">
+      <div class="col-md-4"><input class="form-control form-control-sm" data-filter="q" placeholder="搜索车牌/车主/手机号"></div>
+      <div class="col-md-8">
+        <button class="btn btn-sm btn-primary" onclick="load(1)">查询</button>
+        <button class="btn btn-sm btn-success" onclick="openModal()">+ 新增车辆</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead><tr><th>照片</th><th>车牌</th><th>车主</th><th>手机号</th><th>车型</th><th>月卡</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="pager"></div>
+  </div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1"><div class="modal-dialog">
+  <div class="modal-content"><form id="editForm">
+    <div class="modal-header"><h5 class="modal-title" id="modalTitle">新增车辆</h5></div>
+    <div class="modal-body">
+      <input type="hidden" name="id" id="f-id">
+      <div class="mb-2"><label class="form-label">车牌号</label><input name="plate" id="f-plate" class="form-control" required></div>
+      <div class="mb-2"><label class="form-label">车主</label><input name="owner" id="f-owner" class="form-control" required></div>
+      <div class="mb-2"><label class="form-label">手机号</label><input name="phone" id="f-phone" class="form-control"></div>
+      <div class="mb-2"><label class="form-label">车型</label>
+        <select name="vehicle_type" id="f-type" class="form-select">
+          <option>小型车</option><option>中型车</option><option>大型车</option><option>新能源车</option>
+        </select></div>
+      <div class="mb-2"><label class="form-label">状态</label>
+        <select name="status" id="f-status" class="form-select">
+          <option value="active">在册</option><option value="disabled">停用</option>
+        </select></div>
+      <div class="mb-2"><label class="form-label">车辆照片</label><input type="file" name="photo" accept="image/*" class="form-control"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+  </form></div>
+</div></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let editModal;
+async function load(page) {
+  try {
+    const d = await getJSON('/api/vehicles/' + queryString({ page }));
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = d.items.map(v => `<tr>
+      <td>${v.photo_url ? `<img src="${v.photo_url}" style="width:50px;height:35px;object-fit:cover;border-radius:4px">` : '-'}</td>
+      <td>${v.plate}</td><td>${v.owner}</td><td>${v.phone}</td><td>${v.vehicle_type}</td>
+      <td>${v.has_monthly ? '<span class="badge bg-success">是</span>' : '否'}</td>
+      <td>${v.status_text}</td>
+      <td><button class="btn btn-sm btn-outline-primary" onclick='editItem(${JSON.stringify(v)})'>编辑</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="delItem(${v.id},'${v.plate}')">删除</button></td>
+      </tr>`).join('') || '<tr><td colspan="8" class="text-center text-muted">无数据</td></tr>';
+    renderPagination(document.getElementById('pager'), d.pagination, load);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+function openModal(v) {
+  if (!editModal) editModal = new bootstrap.Modal(document.getElementById('editModal'));
+  document.getElementById('editForm').reset();
+  document.querySelectorAll('.field-error').forEach(e => e.remove());
+  if (v) {
+    document.getElementById('modalTitle').textContent = '编辑车辆';
+    document.getElementById('f-id').value = v.id;
+    document.getElementById('f-plate').value = v.plate;
+    document.getElementById('f-owner').value = v.owner;
+    document.getElementById('f-phone').value = v.phone;
+    document.getElementById('f-type').value = v.vehicle_type;
+    document.getElementById('f-status').value = v.status;
+  } else {
+    document.getElementById('modalTitle').textContent = '新增车辆';
+    document.getElementById('f-id').value = '';
+  }
+  editModal.show();
+}
+function editItem(v) { openModal(v); }
+function delItem(id, plate) {
+  if (!confirm(`确认删除车辆 ${plate}？`)) return;
+  apiFetch(`/api/vehicles/${id}/`, { method: 'DELETE' })
+    .then(() => { showToast('已删除'); load(1); })
+    .catch(e => showToast(e.message, 'error'));
+}
+document.getElementById('editForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('f-id').value;
+  const url = id ? `/api/vehicles/${id}/` : '/api/vehicles/create/';
+  try {
+    await postForm(url, new FormData(e.target));
+    editModal.hide(); showToast('保存成功'); load(1);
+  } catch (err) { showToast(err.message, 'error'); showFieldErrors(e.target, err.errors); }
+});
+load(1);
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}车辆入场{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header">入口摄像头</div>
+      <div class="card-body">
+        <div class="camera-box mb-2">
+          <video id="video" autoplay playsinline style="max-height:420px"></video>
+        </div>
+        <button id="btn-open" class="btn btn-primary">打开摄像头</button>
+        <button id="btn-capture" class="btn btn-success" disabled>抓拍并识别</button>
+        <span id="status" class="text-muted ms-2"></span>
+        <div class="mt-3">
+          <label for="file-input" class="form-label small text-muted mb-1">摄像头不可用时，可上传本地图片识别：</label>
+          <input type="file" id="file-input" class="form-control form-control-sm" accept="image/*">
+        </div>
+        <div class="mt-3 border-top pt-3">
+          <label for="manual-plate" class="form-label small text-muted mb-1">识别有误？人工录入 / 纠正车牌：</label>
+          <div class="input-group input-group-sm">
+            <input type="text" id="manual-plate" class="form-control" placeholder="如：京A12345" maxlength="8">
+            <button class="btn btn-outline-primary" id="btn-manual-entry" type="button">提交</button>
+          </div>
+          <div id="manual-feedback" class="small mt-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header">识别结果</div>
+      <div class="card-body" id="result">
+        <p class="text-muted">尚未识别</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let stream = null;
+let lastRecordId = null;
+let lastImageBlob = null;
+const video = document.getElementById('video');
+const btnOpen = document.getElementById('btn-open');
+const btnCap = document.getElementById('btn-capture');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+const manualInput = document.getElementById('manual-plate');
+const manualFeedback = document.getElementById('manual-feedback');
+
+btnOpen.addEventListener('click', async () => {
+  statusEl.textContent = '正在请求摄像头权限…';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+    btnCap.disabled = false;
+    statusEl.textContent = '摄像头已开启';
+  } catch (e) {
+    statusEl.textContent = '无法打开摄像头：' + e.message;
+  }
+});
+
+async function uploadAndRecognize(blob, filename) {
+  statusEl.textContent = '识别中…';
+  lastRecordId = null;
+  lastImageBlob = blob;
+  const fd = new FormData();
+  fd.append('image', blob, filename || 'entry.jpg');
+  try {
+    const d = await postForm('/api/entry/recognize/', fd);
+    renderResult(d);
+    statusEl.textContent = '识别完成';
+  } catch (e) {
+    resultEl.innerHTML = `<div class="alert alert-danger">${e.message}</div>` + (e.data?.elapsed_ms != null ? `<div>耗时 ${e.data.elapsed_ms}ms</div>` : '');
+    statusEl.textContent = '识别失败';
+  } finally { btnCap.disabled = !stream; }
+}
+
+btnCap.addEventListener('click', () => {
+  btnCap.disabled = true; statusEl.textContent = '识别中…';
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  canvas.toBlob(blob => uploadAndRecognize(blob, 'entry.jpg'), 'image/jpeg', 0.9);
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  btnCap.disabled = true;
+  uploadAndRecognize(file, file.name);
+});
+
+function renderResult(d) {
+  let html = `<div class="mb-2"><span class="badge bg-info">识别耗时 ${d.elapsed_ms}ms</span>
+    <span class="badge bg-secondary">置信度 ${(d.confidence * 100).toFixed(1)}%</span></div>
+    <h4>车牌：<span class="text-primary">${d.plate}</span></h4>`;
+  if (d.low_confidence) html += `<div class="alert alert-warning py-1">置信度偏低，已标记为人工录入</div>`;
+  if (d.idempotent) html += `<div class="alert alert-info py-1">${d.message}</div>`;
+  if (d.duplicate) html += `<div class="alert alert-warning py-1">${d.message}</div>`;
+  if (d.record && d.record.entry_image_url) html += `<img src="${d.record.entry_image_url}" class="img-fluid rounded mt-2">`;
+  if (d.record) html += `<div class="mt-2 small">入场时间：${d.record.entry_time}</div>`;
+  html += `<div class="alert alert-secondary py-1 mt-2 small">如车牌有误，请在左侧输入正确车牌并提交人工纠正。</div>`;
+  lastRecordId = (d.record && d.correctable !== false) ? d.record.id : null;
+  if (d.plate) manualInput.value = d.plate;
+  resultEl.innerHTML = html;
+}
+
+document.getElementById('btn-manual-entry').addEventListener('click', async () => {
+  const plate = manualInput.value.trim().toUpperCase();
+  manualFeedback.className = 'small mt-1';
+  if (!plate) { manualFeedback.textContent = '请输入车牌号'; return; }
+  const fd = new FormData();
+  fd.append('plate', plate);
+  if (lastRecordId) fd.append('record_id', lastRecordId);
+  if (lastImageBlob) fd.append('image', lastImageBlob, 'entry.jpg');
+  try {
+    const d = await postForm('/api/entry/manual/', fd);
+    lastRecordId = d.record.id;
+    manualInput.value = d.record.plate;
+    manualFeedback.className = 'small mt-1 text-success';
+    manualFeedback.textContent = d.corrected ? '车牌已纠正' : '已人工录入';
+    resultEl.innerHTML = `<div class="alert alert-success">已${d.corrected ? '纠正' : '录入'}车牌 <b>${d.record.plate}</b>，入场时间 ${d.record.entry_time}</div>` +
+      (d.record.entry_image_url ? `<img src="${d.record.entry_image_url}" class="img-fluid rounded mt-2">` : '') +
+      `<div class="alert alert-secondary py-1 mt-2 small">如车牌仍有误，可再次修改后提交。</div>`;
+    showToast(d.corrected ? '车牌已纠正' : '人工入场成功');
+  } catch (e) {
+    manualFeedback.className = 'small mt-1 text-danger';
+    manualFeedback.textContent = e.message;
+  }
+});
+</script>
+{% endblock %}

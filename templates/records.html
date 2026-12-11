@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}停车记录{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <div class="row g-2 mb-3">
+      <div class="col-md-3"><input class="form-control form-control-sm" data-filter="q" placeholder="搜索车牌"></div>
+      <div class="col-md-2">
+        <select class="form-select form-select-sm" data-filter="status">
+          <option value="">全部状态</option>
+          <option value="in_parking">在场</option>
+          <option value="paid">已收费</option>
+          <option value="free">免费</option>
+          <option value="monthly">月卡</option>
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" class="form-control form-control-sm" data-filter="start_date"></div>
+      <div class="col-md-2"><input type="date" class="form-control form-control-sm" data-filter="end_date"></div>
+      <div class="col-md-3">
+        <button class="btn btn-sm btn-primary" onclick="load(1)">查询</button>
+        <a class="btn btn-sm btn-outline-success" id="btn-export">导出 Excel</a>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover">
+        <thead><tr><th>车牌</th><th>入场</th><th>出场</th><th>时长(分)</th><th>金额</th><th>状态</th><th>来源</th><th>操作员</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="pager"></div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function load(page) {
+  try {
+    const d = await getJSON('/api/records/' + queryString({ page }));
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = d.items.map(r => `<tr><td>${r.plate}</td><td>${r.entry_time}</td>
+      <td>${r.exit_time || '-'}</td><td>${r.duration_minutes}</td><td>${r.amount}</td>
+      <td>${r.status_text}</td><td>${r.source_text}</td><td>${r.operator}</td></tr>`).join('') || '<tr><td colspan="8" class="text-center text-muted">无数据</td></tr>';
+    renderPagination(document.getElementById('pager'), d.pagination, load);
+    document.getElementById('btn-export').href = '/api/records/export/' + queryString();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+load(1);
+</script>
+{% endblock %}

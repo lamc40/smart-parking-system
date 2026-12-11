@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}车辆出场{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header">出口摄像头</div>
+      <div class="card-body">
+        <div class="camera-box mb-2">
+          <video id="video" autoplay playsinline style="max-height:420px"></video>
+        </div>
+        <button id="btn-open" class="btn btn-primary">打开摄像头</button>
+        <button id="btn-capture" class="btn btn-success" disabled>抓拍并识别</button>
+        <span id="status" class="text-muted ms-2"></span>
+        <div class="mt-3">
+          <label for="file-input" class="form-label small text-muted mb-1">摄像头不可用时，可上传本地图片识别：</label>
+          <input type="file" id="file-input" class="form-control form-control-sm" accept="image/*">
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header">出场结算</div>
+      <div class="card-body" id="result">
+        <p class="text-muted">尚未识别</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="manualModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="manualForm">
+        <div class="modal-header"><h5 class="modal-title">人工结算</h5></div>
+        <div class="modal-body">
+          <div class="mb-2" id="manualHint"></div>
+          <div class="mb-2"><label class="form-label">车牌号</label>
+            <input type="text" name="plate" id="m-plate" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">入场时间（无入场记录时补录）</label>
+            <input type="datetime-local" name="entry_time" id="m-entry" class="form-control"></div>
+          <input type="hidden" name="record_id" id="m-record_id">
+          <input type="hidden" name="confidence" id="m-confidence">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">确认结算</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let stream = null, lastBlob = null, modal = null;
+const video = document.getElementById('video');
+const btnOpen = document.getElementById('btn-open');
+const btnCap = document.getElementById('btn-capture');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+
+btnOpen.addEventListener('click', async () => {
+  statusEl.textContent = '正在请求摄像头权限…';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream; btnCap.disabled = false;
+    statusEl.textContent = '摄像头已开启';
+  } catch (e) { statusEl.textContent = '无法打开摄像头：' + e.message; }
+});
+
+async function uploadAndRecognize(blob, filename) {
+  lastBlob = blob;
+  statusEl.textContent = '识别中…';
+  const fd = new FormData();
+  fd.append('image', blob, filename || 'exit.jpg');
+  try {
+    const d = await postForm('/api/exit/recognize/', fd);
+    renderResult(d); statusEl.textContent = '识别完成';
+  } catch (e) {
+    resultEl.innerHTML = `<div class="alert alert-danger">${e.message}</div>` +
+      (e.data?.elapsed_ms != null ? `<div>耗时 ${e.data.elapsed_ms}ms</div>` : '');
+    statusEl.textContent = '识别失败';
+  } finally { btnCap.disabled = !stream; }
+}
+
+btnCap.addEventListener('click', () => {
+  btnCap.disabled = true; statusEl.textContent = '识别中…';
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  canvas.toBlob(blob => uploadAndRecognize(blob, 'exit.jpg'), 'image/jpeg', 0.9);
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  btnCap.disabled = true;
+  uploadAndRecognize(file, file.name);
+});
+
+function renderResult(d) {
+  const header = `<div class="mb-2"><span class="badge bg-info">${d.elapsed_ms}ms</span>
+    <span class="badge bg-secondary">${(d.confidence * 100).toFixed(1)}%</span></div>
+    <h4>车牌：<span class="text-primary">${d.plate}</span></h4>`;
+  if (d.settled) {
+    renderSettled(d.record, header);
+    return;
+  }
+  let html = header + `<div class="alert alert-warning">${d.message}</div>`;
+  if (d.preview) html += `<div>预览：${d.preview.minutes}分钟，应收 ${d.preview.amount}元</div>`;
+  html += `<button class="btn btn-primary mt-2" id="btn-manual">${d.no_entry ? '人工补录并结算' : '人工确认 / 纠正车牌'}</button>`;
+  resultEl.innerHTML = html;
+  document.getElementById('btn-manual').addEventListener('click', () => openManual(d));
+}
+
+function renderSettled(r, headerHtml) {
+  resultEl.innerHTML = (headerHtml || '') +
+    `<div class="alert alert-success">已结算：${r.duration_minutes}分钟，应收 <b>${r.amount}元</b>（${r.status_text}）</div>
+     <div class="small text-muted">${r.billing_detail}</div>
+     ${r.exit_image_url ? `<img src="${r.exit_image_url}" class="img-fluid rounded mt-2">` : ''}
+     <div class="mt-2"><button class="btn btn-outline-warning btn-sm" id="btn-manual">识别有误？人工更正</button></div>`;
+  document.getElementById('btn-manual').addEventListener('click', () =>
+    openManual({ plate: r.plate, record: r, confidence: 0, settled: true }));
+}
+
+function openManual(d) {
+  if (!modal) modal = new bootstrap.Modal(document.getElementById('manualModal'));
+  document.getElementById('m-plate').value = d.plate || '';
+  document.getElementById('m-entry').value = '';
+  document.getElementById('m-record_id').value = d.record ? d.record.id : '';
+  document.getElementById('m-confidence').value = d.confidence || 0;
+  let hint = '';
+  if (d.no_entry) hint = '<div class="alert alert-warning py-1">未找到入场记录，请补录入场时间。</div>';
+  else if (d.settled) hint = '<div class="alert alert-warning py-1">识别有误：修改为正确车牌后确认，系统会撤销本次误结算并按实际车牌重新计费。</div>';
+  else if (d.low_confidence) hint = '<div class="alert alert-warning py-1">置信度低，请核对车牌。</div>';
+  else hint = '<div class="alert alert-warning py-1">如车牌识别有误，可直接改为正确车牌后确认结算。</div>';
+  document.getElementById('manualHint').innerHTML = hint;
+  modal.show();
+}
+
+document.getElementById('manualForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  if (lastBlob) fd.append('image', lastBlob, 'exit.jpg');
+  try {
+    const d = await postForm('/api/exit/settle/', fd);
+    modal.hide();
+    renderSettled(d.record);
+    showToast(d.corrected_from ? `已纠正车牌 ${d.corrected_from} → ${d.record.plate}` : '结算成功');
+  } catch (err) { showToast(err.message, 'error'); showFieldErrors(e.target, err.errors); }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}统计看板{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">今日入场</div><div class="num" id="k-entry">-</div></div></div></div>
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">今日出场</div><div class="num" id="k-exit">-</div></div></div></div>
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">在场 / 总车位</div><div class="num" id="k-in">-</div></div></div></div>
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">占用率</div><div class="num" id="k-occ">-</div></div></div></div>
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">今日收入(元)</div><div class="num" id="k-rev">-</div></div></div></div>
+  <div class="col-md"><div class="card kpi-card"><div class="card-body"><div class="text-muted small">待处理异常</div><div class="num" id="k-anom">-</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-md-8"><div class="card"><div class="card-body"><div id="chart-trend" style="height:320px"></div></div></div></div>
+  <div class="col-md-4"><div class="card"><div class="card-body"><div id="chart-pie" style="height:320px"></div></div></div></div>
+  <div class="col-md-12"><div class="card"><div class="card-body"><div id="chart-hour" style="height:280px"></div></div></div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function load() {
+  const d = await getJSON('/api/stats/summary/');
+  document.getElementById('k-entry').textContent = d.today_entry;
+  document.getElementById('k-exit').textContent = d.today_exit;
+  document.getElementById('k-in').textContent = `${d.in_parking} / ${d.total_spots}`;
+  document.getElementById('k-occ').textContent = d.occupancy + '%';
+  document.getElementById('k-rev').textContent = d.today_revenue;
+  document.getElementById('k-anom').textContent = d.pending_anomaly;
+
+  echarts.init(document.getElementById('chart-trend')).setOption({
+    title: { text: '近 7 日收入趋势', left: 'center' },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: d.trend.labels },
+    yAxis: { type: 'value', name: '元' },
+    series: [{ type: 'line', smooth: true, data: d.trend.revenue, areaStyle: {} }],
+  });
+  echarts.init(document.getElementById('chart-pie')).setOption({
+    title: { text: '车型分布', left: 'center' },
+    tooltip: { trigger: 'item' },
+    series: [{ type: 'pie', radius: ['40%', '70%'], data: d.pie }],
+  });
+  echarts.init(document.getElementById('chart-hour')).setOption({
+    title: { text: '今日 24 小时进场分布', left: 'center' },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: Array.from({ length: 24 }, (_, i) => i + '时') },
+    yAxis: { type: 'value' },
+    series: [{ type: 'bar', data: d.hourly }],
+  });
+}
+load();
+</script>
+{% endblock %}
